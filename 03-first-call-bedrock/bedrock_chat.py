@@ -6,20 +6,18 @@ from botocore.exceptions import ClientError
 
 # region setup
 REGION = os.environ.get("AWS_REGION", "ap-south-1")                      # Mumbai
-MODEL_ID = os.environ.get("MODEL_ID", "apac.amazon.nova-micro-v1:0")  # "global." = inference profile
+MODEL_ID = os.environ.get("MODEL_ID", "global.anthropic.claude-haiku-5-5")  # "global." = inference profile
 
 
 def make_client(region=REGION):
     # Credentials are NOT in the code. boto3 finds them itself: the AWS_BEARER_TOKEN_BEDROCK
     # environment variable, SSO, a profile, or an IAM role.
-    print(REGION)
     return boto3.client("bedrock-runtime", region_name=region)
 # endregion setup
 
 
 # region ask
 def ask(client, question, system=None, model_id=MODEL_ID, max_tokens=300, temperature=0.2):
-    print(MODEL_ID)
     request = {
         "modelId": model_id,
         "messages": [{"role": "user", "content": [{"text": question}]}],
@@ -77,7 +75,11 @@ HINTS = {
 
 def explain_error(error):
     code = error.response["Error"]["Code"]
-    return f"{code}: {HINTS.get(code, 'Unexpected error. Read the message.')}"
+    message = error.response["Error"].get("Message", "")
+    hint = HINTS.get(code, "Unexpected error. Read the message.")
+    if "Operation not allowed" in message:
+        hint = "The ACCOUNT is blocked, not your code. A new account may still be in verification (up to 2 days). Contact AWS Support if it lasts."
+    return f"{code}: {hint} AWS says: {message}"
 # endregion errors
 
 

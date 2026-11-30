@@ -156,15 +156,17 @@ def evaluate(call_model, cases=CASES):
 
 
 if __name__ == "__main__":
-    # A scripted stand-in for the model, so you can see prompt -> validate -> retry without AWS.
-    scripted = {
-        "charged twice": ['{"category": "refund", "priority": "high", "needs_human": false}'],
-        "real person": ['Sure! Here is the classification: {"category": "account", "priority": "normal", "needs_human": true}',
-                        '{"category": "account", "priority": "normal", "needs_human": true}'],
-    }
-    for text, replies in scripted.items():
-        queue = iter(replies)
-        message = {"charged twice": "charged twice, nobody replies, I want my money back now",
-                   "real person": "can I talk to a real person about my account?"}[text]
-        print("message:", message)
-        print("result: ", classify(lambda m: next(queue), message, log=lambda s: print("  ", s)))
+    import os
+    import sys
+    import boto3
+    client = boto3.client("bedrock-runtime", region_name=os.environ.get("AWS_REGION", "ap-south-1"))
+    call = bedrock_caller(client, os.environ.get("MODEL_ID", "global.anthropic.claude-haiku-5-5"))
+    if sys.argv[1:] == ["--eval"]:
+        passed, total, failures = evaluate(call)
+        print(f"{passed}/{total} cases passed")
+        for message, expected, got in failures:
+            print("FAILED:", message, "| expected", expected, "| got", got)
+    else:
+        for message in sys.argv[1:] or [m for m, _ in CASES]:
+            print("message:", message)
+            print("result: ", classify(call, message, log=lambda text: print("  ", text)))
