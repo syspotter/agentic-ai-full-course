@@ -110,9 +110,11 @@ def run_tool(tools, name, arguments):
 
 
 if __name__ == "__main__":
+    import sys
     import boto3
+    goal = sys.argv[1] if len(sys.argv) > 1 else "Please refund my order A123"
     client = boto3.client("bedrock-runtime", region_name=os.environ.get("AWS_REGION", "ap-south-1"))
-    result = run_agent(client, "Please refund my order A123", log=print)
+    result = run_agent(client, goal, log=print)
     print("reply:", result["text"])
     print(f"{result['steps']} model calls, {len(result['messages'])} messages, "
           f"{result['input_tokens']} input tokens, {result['output_tokens']} output tokens")
