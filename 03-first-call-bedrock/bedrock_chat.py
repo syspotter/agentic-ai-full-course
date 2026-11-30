@@ -6,18 +6,20 @@ from botocore.exceptions import ClientError
 
 # region setup
 REGION = os.environ.get("AWS_REGION", "ap-south-1")                      # Mumbai
-MODEL_ID = os.environ.get("MODEL_ID", "global.amazon.nova-micro-v1:0")  # "global." = inference profile
+MODEL_ID = os.environ.get("MODEL_ID", "apac.amazon.nova-micro-v1:0")  # "global." = inference profile
 
 
 def make_client(region=REGION):
     # Credentials are NOT in the code. boto3 finds them itself: the AWS_BEARER_TOKEN_BEDROCK
     # environment variable, SSO, a profile, or an IAM role.
+    print(REGION)
     return boto3.client("bedrock-runtime", region_name=region)
 # endregion setup
 
 
 # region ask
 def ask(client, question, system=None, model_id=MODEL_ID, max_tokens=300, temperature=0.2):
+    print(MODEL_ID)
     request = {
         "modelId": model_id,
         "messages": [{"role": "user", "content": [{"text": question}]}],
