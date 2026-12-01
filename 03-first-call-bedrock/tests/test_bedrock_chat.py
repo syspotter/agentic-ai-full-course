@@ -24,7 +24,7 @@ class PureTests(unittest.TestCase):
 
     def test_errors_get_a_hint_and_the_aws_message(self):
         for code, word in [("AccessDeniedException", "access"), ("ValidationException", "model ID"),
-                           ("ThrottlingException", "retry")]:
+                           ("ThrottlingException", "retry"), ("UnrecognizedClientException", "expired")]:
             msg = explain_error(error(code, "details here"))
             self.assertTrue(msg.startswith(code))
             self.assertIn(word.lower(), msg.lower())
