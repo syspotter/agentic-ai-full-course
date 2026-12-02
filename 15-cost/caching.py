@@ -39,7 +39,9 @@ def describe(usage):
 
 if __name__ == "__main__":
     client = make_client()
-    for question in ("My parcel arrived broken. What happens now?", "How long do card refunds take?"):
+    print("model:", MODEL_ID)
+    for question in ("My parcel arrived broken. What happens now?", "How long do card refunds take?",
+                     "Can I cancel an order that has shipped?"):
         usage, latency = ask_cached(client, question)
         print(f"{latency:>5} ms  {describe(usage)}")
-        time.sleep(1)
+        time.sleep(3)

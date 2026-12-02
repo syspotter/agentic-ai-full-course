@@ -36,7 +36,11 @@ def with_tier(request, tier):
 
 if __name__ == "__main__":
     client = make_client()
-    for kind, text in (("classify", "Label as billing, delivery or other: 'Where is my parcel?'"),
-                       ("reason", "A customer was charged twice and the parcel is late. Which should we handle first and why?")):
-        model_id, reply, usage = run_task(client, kind, text)
+    if SMALL == BIG:
+        print("Note: SMALL_MODEL_ID and BIG_MODEL_ID are not set, so both tasks use", BIG, "\n")
+    tasks = (("classify", "Reply with one word only: billing, delivery or other.\nMessage: Where is my parcel?", 5),
+             ("reason", "A customer was charged twice and the parcel is late. Which should we handle first and why? "
+                        "Answer in three sentences.", 150))
+    for kind, text, max_tokens in tasks:
+        model_id, reply, usage = run_task(client, kind, text, max_tokens)
         print(f"[{kind}] -> {model_id}\n{reply}\nusage: {usage['inputTokens']} in, {usage['outputTokens']} out\n")

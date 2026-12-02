@@ -23,6 +23,9 @@ def stream_reply(client, question, on_text=lambda piece: None, model_id=MODEL_ID
 
 
 if __name__ == "__main__":
-    text, first, total = stream_reply(make_client(), "Explain prompt caching in three short sentences.",
-                                      on_text=lambda piece: print(piece, end="", flush=True))
-    print(f"\n\ntime to first token: {first:.2f}s | total: {total:.2f}s")
+    client = make_client()
+    for label in ("first call", "second call"):
+        print(f"--- {label} ---")
+        text, first, total = stream_reply(client, "Explain prompt caching in three short sentences.",
+                                          on_text=lambda piece: print(piece, end="", flush=True))
+        print(f"\ntime to first token: {first:.2f}s | total: {total:.2f}s\n")

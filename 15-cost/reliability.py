@@ -43,6 +43,6 @@ def ask_with_fallback(client, question, primary, fallback, max_tokens=300):
 if __name__ == "__main__":
     import os
     fallback = os.environ.get("FALLBACK_MODEL_ID", MODEL_ID)
-    text, used = ask_with_fallback(make_client(), "In one sentence, why do agents need timeouts?", MODEL_ID, fallback)
+    text, used = ask_with_fallback(make_client(), "In one sentence, why should a program that calls an AI model set a timeout?", MODEL_ID, fallback)
     print(f"answered by: {used}\n{text}")
     print("retry settings:", make_client().meta.config.retries)
