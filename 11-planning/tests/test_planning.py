@@ -7,15 +7,22 @@ import boto3
 from botocore.validate import validate_parameters
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
-from planning import GOAL, PLAN_TOOL, clean_steps, execute_step, is_blocked, make_plan, run_plan
+from planning import GOAL, PLAN_TOOL, STEP_TOOL, clean_steps, execute_step, make_plan, run_plan
 from reflection import REVIEW_TOOL, checks, reflect, review
-from thinking import think
 
 LIVE = os.environ.get("RUN_LIVE") == "1"
 
 
 def text_reply(text, tokens=5):
     return {"output": {"message": {"content": [{"text": text}]}}, "usage": {"outputTokens": tokens}}
+
+
+def done(result):
+    return tool_reply({"status": "done", "result": result})
+
+
+def blocked(result):
+    return tool_reply({"status": "blocked", "result": result})
 
 
 def tool_reply(data):
@@ -38,50 +45,51 @@ class PlanHelperTests(unittest.TestCase):
         self.assertEqual(clean_steps([" a ", "", "  ", "b"]), ["a", "b"])
         self.assertEqual(len(clean_steps([str(n) for n in range(10)])), 6)
 
-    def test_is_blocked(self):
-        self.assertTrue(is_blocked("BLOCKED: no access"))
-        self.assertTrue(is_blocked("  blocked - no wiki"))
-        self.assertFalse(is_blocked("Here is the list. Not blocked at all."))
-
     def test_tool_configs_are_valid_converse_requests(self):
         client = boto3.client("bedrock-runtime", region_name="ap-south-1", aws_access_key_id="t", aws_secret_access_key="t")
         shape = client.meta.service_model.operation_model("Converse").input_shape
-        for config in (PLAN_TOOL, REVIEW_TOOL):
+        for config in (PLAN_TOOL, STEP_TOOL, REVIEW_TOOL):
             validate_parameters({"modelId": "m", "toolConfig": config,
                                  "messages": [{"role": "user", "content": [{"text": "hi"}]}]}, shape)
 
 
 class RunPlanTests(unittest.TestCase):
     def test_all_steps_work_without_replanning(self):
-        fake = Fake(tool_reply({"steps": ["one", "two"]}), text_reply("r1"), text_reply("r2"))
+        fake = Fake(tool_reply({"steps": ["one", "two"]}), done("r1"), done("r2"))
         outcome = run_plan(fake, "goal")
         self.assertEqual(outcome["done"], [("one", "r1"), ("two", "r2")])
         self.assertEqual((outcome["replans"], outcome["stopped"]), (0, None))
         self.assertEqual(len(fake.requests), 3)
 
     def test_a_blocked_step_triggers_one_replan_with_context(self):
-        fake = Fake(tool_reply({"steps": ["list cases", "read wiki", "write"]}), text_reply("cases"),
-                    text_reply("BLOCKED: no wiki access"),
-                    tool_reply({"steps": ["summarize refund policy", "write"]}), text_reply("policy"), text_reply("guide"))
+        fake = Fake(tool_reply({"steps": ["list cases", "read wiki", "write"]}), done("cases"),
+                    blocked("no wiki access"),
+                    tool_reply({"steps": ["summarize refund policy", "write"]}), done("policy"), done("guide"))
         outcome = run_plan(fake, "goal")
         self.assertEqual([s for s, _ in outcome["done"]], ["list cases", "summarize refund policy", "write"])
         self.assertEqual(outcome["replans"], 1)
         replan_request = fake.requests[3]["messages"][0]["content"][0]["text"]
         self.assertIn("list cases: cases", replan_request)             # what is already done
-        self.assertIn("BLOCKED: no wiki access", replan_request)       # the problem
+        self.assertIn("no wiki access", replan_request)                # the problem
+        step_after_replan = fake.requests[4]["messages"][0]["content"][0]["text"]
+        self.assertIn("was blocked", step_after_replan)                # the executor is told, so it works around it
 
     def test_replans_are_capped(self):
-        fake = Fake(tool_reply({"steps": ["a"]}), text_reply("BLOCKED: x"),
-                    tool_reply({"steps": ["b"]}), text_reply("BLOCKED: y"))
+        fake = Fake(tool_reply({"steps": ["a"]}), blocked("x"), tool_reply({"steps": ["b"]}), blocked("y"))
         outcome = run_plan(fake, "goal", max_replans=1)
         self.assertEqual((outcome["replans"], outcome["stopped"]), (1, "b"))
         self.assertEqual(len(fake.requests), 4)                        # it stops, it does not loop
 
-    def test_executor_sees_goal_done_list_and_current_step(self):
-        fake = Fake(text_reply("ok"))
-        execute_step(fake, "G", [("s1", "r1")], "s2")
+    def test_prose_that_mentions_blocked_does_not_stop_the_run(self):
+        # a real run had the model write "BLOCKED: ..." and then do the work; the status field is what counts
+        fake = Fake(tool_reply({"steps": ["a"]}), done("BLOCKED: no wiki. Here is the guide anyway."))
+        self.assertEqual(run_plan(fake, "goal")["stopped"], None)
+
+    def test_executor_sees_goal_done_list_current_step_and_notes(self):
+        fake = Fake(done("ok"))
+        self.assertEqual(execute_step(fake, "G", [("s1", "r1")], "s2", notes=["wiki is unavailable"])["status"], "done")
         sent = fake.requests[0]["messages"][0]["content"][0]["text"]
-        for part in ("Goal: G", "s1: r1", "Current step: s2"):
+        for part in ("Goal: G", "s1: r1", "Current step: s2", "wiki is unavailable"):
             self.assertIn(part, sent)
 
     def test_make_plan_cleans_the_model_output(self):
@@ -118,29 +126,6 @@ class ReflectionTests(unittest.TestCase):
         self.assertEqual(len(fake.requests), 5)
 
 
-class ThinkingTests(unittest.TestCase):
-    def test_effort_sits_in_output_config_not_in_thinking(self):
-        fake = Fake(text_reply("ok"))
-        think(fake, "i", "t", effort="low", show=True)
-        fields = fake.requests[0]["additionalModelRequestFields"]
-        self.assertEqual(fields["thinking"], {"type": "adaptive", "display": "summarized"})
-        self.assertEqual(fields["output_config"], {"effort": "low"})
-        self.assertNotIn("effort", fields["thinking"])
-
-    def test_display_is_left_out_unless_asked(self):
-        fake = Fake(text_reply("ok"))
-        think(fake, "i", "t")
-        self.assertEqual(fake.requests[0]["additionalModelRequestFields"]["thinking"], {"type": "adaptive"})
-
-    def test_reasoning_blocks_are_skipped_and_empty_ones_are_fine(self):
-        reply = {"output": {"message": {"content": [
-            {"reasoningContent": {"reasoningText": {"text": "", "signature": "sig"}}},
-            {"reasoningContent": {"reasoningText": {"text": "weighing the policy", "signature": "s"}}},
-            {"text": "Refund to a gift card."}]}}, "usage": {"outputTokens": 321}}
-        answer, reasoning, tokens = think(Fake(reply), "i", "t")
-        self.assertEqual((answer, reasoning, tokens), ("Refund to a gift card.", "weighing the policy", 321))
-
-
 @unittest.skipUnless(LIVE, "set RUN_LIVE=1 to call Bedrock")
 class LiveTests(unittest.TestCase):
     def setUp(self):
@@ -155,11 +140,6 @@ class LiveTests(unittest.TestCase):
         final = reflect(self.client, "My headphones from order A123 arrived broken.", "A123")
         self.assertTrue(final)
         self.assertLessEqual(self.client.calls, 1 + 3 * 2 + 3)         # a draft, then at most 3 rounds of review and revise
-
-    def test_think_returns_an_answer(self):
-        answer, _, tokens = think(self.client, "Answer briefly.", "What is 17 * 3?", effort="low")
-        self.assertIn("51", answer)
-        self.assertGreater(tokens, 0)
 
 
 if __name__ == "__main__":

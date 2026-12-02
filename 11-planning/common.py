@@ -31,11 +31,11 @@ def say(client, instruction, text, temperature=0.0, model_id=MODEL_ID, max_token
     return "".join(block["text"] for block in response["output"]["message"]["content"] if "text" in block).strip()
 
 
-def ask_tool(client, tool_config, instruction, text, model_id=MODEL_ID):
+def ask_tool(client, tool_config, instruction, text, model_id=MODEL_ID, max_tokens=300):
     """A forced tool call (lesson 6): the model must answer with the tool's input. Depends on the model."""
     response = client.converse(modelId=model_id, system=[{"text": instruction}],
                                messages=[{"role": "user", "content": [{"text": text}]}],
-                               toolConfig=tool_config, inferenceConfig={"maxTokens": 300, "temperature": 0})
+                               toolConfig=tool_config, inferenceConfig={"maxTokens": max_tokens, "temperature": 0})
     for block in response["output"]["message"]["content"]:
         if "toolUse" in block:
             return block["toolUse"]["input"]
