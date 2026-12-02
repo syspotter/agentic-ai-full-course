@@ -2,6 +2,7 @@
 import inspect
 import json
 import os
+import re
 import time
 import typing
 import uuid
@@ -62,7 +63,8 @@ class Agent:
             calls = [b["toolUse"] for b in message["content"] if "toolUse" in b]
             if not calls:                       # no tool requested: this is the final answer
                 self.compact()
-                return "".join(b["text"] for b in message["content"] if "text" in b).strip()
+                text = "".join(b["text"] for b in message["content"] if "text" in b)
+                return re.sub(r"<thinking>.*?</thinking>", "", text, flags=re.S).strip()   # some models print their notes
             with ThreadPoolExecutor(max_workers=len(calls)) as pool:
                 results = list(pool.map(lambda call: self.run_tool(call, trace), calls))
             self.messages.append({"role": "user", "content": results})
@@ -139,7 +141,8 @@ def issue_refund(order_id: str, amount: int):
     return {"refund_id": f"R-{key}-1", "amount": amount}
 # endregion tools
 
-SYSTEM = ("You are a support agent for an online shop. Look up the order and the refund policy before any refund, "
+SYSTEM = ("You are a support agent for an online shop. Look up any order ID the customer mentions with get_order. "
+          "Check the order and the refund policy before any refund, "
           "and refund only when both allow it. Answer only from tool results, and say plainly when something failed. "
           "Keep replies short.")
 
@@ -150,6 +153,6 @@ if __name__ == "__main__":
                   SYSTEM, [get_order, check_refund_policy, issue_refund])
     for line in ("Hi, I am Asha. My headphones, order A123, arrived broken. I would like a refund.",
                  "Thanks. When will I get the money?",
-                 "What about order Z999?"):
+                 "Can you check the status of order Z999?"):
         print(f"\nAsha: {line}")
         print("Agent:", agent.chat(line))
