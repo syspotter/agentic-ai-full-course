@@ -1,4 +1,6 @@
 """The support agent as an AgentCore Runtime app.  Local: python3 main.py   Deploy: copy to app/agent/main.py"""
+import re
+
 from bedrock_agentcore.runtime import BedrockAgentCoreApp
 from strands import Agent, tool
 from strands.models import BedrockModel
@@ -22,7 +24,8 @@ def invoke(payload, context=None):
     session = getattr(context, "session_id", None) or "local"
     if session not in AGENTS:
         AGENTS[session] = build_agent()
-    return {"response": str(AGENTS[session](payload.get("prompt", ""))).strip()}
+    reply = str(AGENTS[session](payload.get("prompt", "")))
+    return {"response": re.sub(r"<thinking>.*?</thinking>", "", reply, flags=re.S).strip()}   # some models print notes
 # endregion app
 
 
