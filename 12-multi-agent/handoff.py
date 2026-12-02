@@ -39,6 +39,8 @@ def run_swarm(agents, start, task, max_handoffs=3, log=lambda *a: None):
             return name, f"Unknown team {target}."
         log(f"handoff: {name} -> {target}")
         name = target
+        messages[-1]["content"].append({"text": f"You are now the {name} agent. Follow your own instructions, "
+                                                 "use your tools, and answer the customer directly."})
     return name, "Too many handoffs, stopping."                    # the cap stops agents passing it around forever
 # endregion swarm
 
